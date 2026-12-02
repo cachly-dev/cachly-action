@@ -337,4 +337,4 @@ env:
 # → "💡 alice solved deploy:k8s-timeout 1d ago: Increase readinessProbe..."
 ```
 
-Set up a team org at [cachly.dev/teams](https://cachly.dev/teams). Organisations are free; you pay per Brain plan (Team: €9 per seat/month, from 3 seats; Business: €19 per seat/month, from 10 seats, with SSO).
+Set up a team org at [cachly.dev/teams](https://cachly.dev/teams). Organisations are free; you pay per Brain plan (Team: €15 per seat/month, from 3 seats; Business: €29 per seat/month, from 10 seats, with SSO).
