@@ -39,6 +39,8 @@ inputs:
         "learn"    — auto-learn lessons from recent git commits (ideal on PR merge)
         "scan"     — scan an open PR for predicted failure modes and post a comment
         "predict"  — sticky "your Brain would have warned you" PR comment (create-or-update, never spams)
+        "team-note" — ONE sticky PR comment with at most 3 team lessons, only with evidence, only in private
+                      repos, never for forks, silenced by the label "no-cachly". Replaces "predict" when set.
         "hygiene"  — sweep Brain for stale/orphan lessons and flag/archive them (weekly schedule)
         "confirm"  — report CI outcome back to the Brain to self-calibrate confidence (run at end of pipeline)
     required: false
@@ -385,7 +387,7 @@ runs:
     # ── mode: predict / predict-comment ────────────────────────────────────────
     - name: Brain prediction sticky PR comment
       id: predict
-      if: ${{ inputs.mode == 'predict' || inputs.predict-comment == 'true' }}
+      if: ${{ (inputs.mode == 'predict' || inputs.predict-comment == 'true') && inputs.mode != 'team-note' }}
       shell: bash
       env:
         CACHLY_API_KEY: ${{ inputs.api-key }}
@@ -549,6 +551,30 @@ runs:
             && echo "✅ Sticky Brain comment posted on PR #${PR_NUMBER}." \
             || echo "⚠️  Could not post sticky comment (non-blocking)."
         fi
+
+    # ── mode: team-note ────────────────────────────────────────────────────────
+    # Logik in scripts/pr_note.py (nur Standardbibliothek, per Test geprueft:
+    # scripts/__tests__/pr-note.test.mjs). Privatheit des Repos und Herkunft des
+    # PR kommen aus dem Ereignis von GitHub (GITHUB_EVENT_PATH), nie aus einer
+    # Eingabe. Jeder Fehler endet mit Exit 0.
+    - name: Team lessons note on the PR
+      id: team_note
+      if: ${{ inputs.mode == 'team-note' }}
+      shell: bash
+      env:
+        CACHLY_API_KEY: ${{ inputs.api-key }}
+        CACHLY_API_URL: ${{ inputs.api-url }}
+        CACHLY_INSTANCE_ID: ${{ inputs.instance-id }}
+        GH_TOKEN: ${{ inputs.github-token }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+
+        if ! command -v python3 > /dev/null 2>&1; then
+          echo "cachly team-note: python3 not found on this runner, skipping (non-blocking)."
+          exit 0
+        fi
+        python3 "$ACTION_PATH/scripts/pr_note.py" || true
 
     # ── mode: hygiene ──────────────────────────────────────────────────────────
     - name: Brain hygiene sweep (autonomous maintenance)
