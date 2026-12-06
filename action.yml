@@ -647,14 +647,20 @@ runs:
           # the lesson documents an unresolved failure (run URL in what_failed).
           LESSON_PAYLOAD=$(LESSON_TOPIC="$LESSON_TOPIC" RUN_URL="$RUN_URL" CI_TOPICS="$CI_TOPICS" python3 -c "import os, json; topics = [t.strip() for t in os.environ.get('CI_TOPICS', '').split(',') if t.strip()]; print(json.dumps({'topic': os.environ['LESSON_TOPIC'], 'outcome': 'failure', 'what_worked': '', 'what_failed': 'CI failed' + ((' for topics: ' + ', '.join(topics)) if topics else '') + ' - ' + os.environ['RUN_URL'], 'severity': 'major', 'tags': ['ci', 'auto-learn'], 'source': 'github_actions'}))" 2>/dev/null) || LESSON_PAYLOAD=""
           if [ -n "$LESSON_PAYLOAD" ]; then
-            curl -sf \
+            # HTTP 409 (outcome_change_foreign, API from 0.14.16): the topic holds a lesson
+            # another writer reported as working. The API keeps it as it is. That is an
+            # answer, not an error: warn and go on, never fail the host CI.
+            LESSON_CODE=$(curl -s -o /dev/null -w '%{http_code}' \
               -X POST \
               -H "Authorization: Bearer $CACHLY_API_KEY" \
               -H "Content-Type: application/json" \
               -d "$LESSON_PAYLOAD" \
-              "${CACHLY_API_URL}/api/v1/instances/${CACHLY_INSTANCE_ID}/learn" > /dev/null \
-              && echo "🧠 CI failure recorded as Brain lesson: $LESSON_TOPIC" \
-              || echo "⚠️  Brain learn API unreachable — failure lesson skipped (non-blocking)."
+              "${CACHLY_API_URL}/api/v1/instances/${CACHLY_INSTANCE_ID}/learn") || LESSON_CODE="000"
+            case "$LESSON_CODE" in
+              2??) echo "🧠 CI failure recorded as Brain lesson: $LESSON_TOPIC" ;;
+              409) echo "⚠️  Brain kept lesson $LESSON_TOPIC as another writer stored it (HTTP 409) — failure not recorded (non-blocking)." ;;
+              *)   echo "⚠️  Brain learn API unreachable or refused (HTTP $LESSON_CODE) — failure lesson skipped (non-blocking)." ;;
+            esac
           fi
         fi
 
