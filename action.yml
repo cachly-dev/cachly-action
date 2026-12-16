@@ -361,7 +361,7 @@ runs:
         COMMENT_BODY="${COMMENT_BODY}${FAILURE_ROWS}
 
         ---
-        <sub>🧠 Powered by [Cachly Brain](https://cachly.dev) · lessons from your team's git history · [cachly-dev/cachly-action](https://github.com/cachly-dev/cachly-action)</sub>"
+        <sub>🧠 Powered by [Cachly Brain](https://cachly.dev) · lessons from your team's git history · [X-Ray of this repo](https://cachly.dev/roentgen/${GITHUB_REPOSITORY}) · [Share this Brain with your team](https://cachly.dev) · [cachly-dev/cachly-action](https://github.com/cachly-dev/cachly-action)</sub>"
 
         # Remove leading whitespace from heredoc indentation
         COMMENT_BODY=$(echo "$COMMENT_BODY" | sed 's/^        //')
@@ -512,7 +512,7 @@ runs:
         " 2>/dev/null || echo "")
 
         NL=$'\n'
-        FOOTER="<sub>🧠 Powered by [Cachly Brain](https://cachly.dev) — lessons from your team's git history, surfaced before CI fails.</sub>"
+        FOOTER="<sub>🧠 Powered by [Cachly Brain](https://cachly.dev) · lessons from your team's git history, surfaced before CI fails · [X-Ray of this repo](https://cachly.dev/roentgen/${GITHUB_REPOSITORY}) · [Share this Brain with your team](https://cachly.dev)</sub>"
 
         if [ "$WARN_COUNT" -gt 0 ]; then
           if [ "$WARN_COUNT" = "1" ]; then

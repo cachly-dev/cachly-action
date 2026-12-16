@@ -33,10 +33,16 @@ GITHUB_TIMEOUT = 8.0   # Sekunden je Aufruf an GitHub
 HARD_LIMIT = 40.0      # Notbremse fuer den ganzen Lauf
 MAX_LESSONS = 3
 MAX_FILES = 300
-FOOTER = (
-    "<sub>Shared team memory, hosted in the EU. Add label `no-cachly` to silence "
-    "· [Connect your editor](https://cachly.dev)</sub>"
-)
+REPO_FORMAT = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+
+
+def fusszeile(repo):
+    """Fuss des Hinweises. Der X-Ray-Link nur bei sauberem Repo-Namen (owner/name)."""
+    teile = ["Shared team memory, hosted in the EU. Add label `no-cachly` to silence"]
+    if REPO_FORMAT.match(repo or ""):
+        teile.append("[X-Ray of this repo](https://cachly.dev/roentgen/%s)" % repo)
+    teile.append("[Connect your editor](https://cachly.dev)")
+    return "<sub>" + " · ".join(teile) + "</sub>"
 
 
 def log(msg):
@@ -94,7 +100,7 @@ def zeile(l):
     datum = entschaerfen(l.get("date"), 10)
     out = "- `" + topic + "`"
     if text:
-        out += " — " + text
+        out += ": " + text
     teile = []
     if datei:
         teile.append("file `" + datei + "`")
@@ -109,10 +115,10 @@ def zeile(l):
     return out
 
 
-def kommentar_text(lektionen):
+def kommentar_text(lektionen, repo):
     n = len(lektionen)
     kopf = "**Your team has run into this before** (%d lesson%s)" % (n, "" if n == 1 else "s")
-    return "\n".join([MARKER, kopf, ""] + [zeile(l) for l in lektionen] + ["", FOOTER])
+    return "\n".join([MARKER, kopf, ""] + [zeile(l) for l in lektionen] + ["", fusszeile(repo)])
 
 
 # ------------------------------------------------------------------- Netzwerk
@@ -252,7 +258,7 @@ def lauf():
             else:
                 log("silent, reason=%s" % (grund or "-"))
             return
-        text = kommentar_text(lektionen)
+        text = kommentar_text(lektionen, repo)
         if vorhanden:
             status, _ = aufruf("PATCH", "%s/repos/%s/issues/comments/%s" % (gh, repo, vorhanden), token, {"body": text})
             log("note updated (status %s), lessons=%d" % (status, len(lektionen)))
