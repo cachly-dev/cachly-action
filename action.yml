@@ -228,7 +228,7 @@ runs:
         echo "   Instance: $CACHLY_BRAIN_INSTANCE_ID"
         echo "   Max files: ${{ inputs.index-max-files }}"
 
-        RESULT=$(npx --yes @cachly-dev/mcp-server@latest index . \
+        RESULT=$(npx -y @cachly-dev/mcp-server@latest index . \
           --instance-id "$CACHLY_BRAIN_INSTANCE_ID" \
           --max-files "${{ inputs.index-max-files }}" 2>&1) || true
 
@@ -257,7 +257,7 @@ runs:
         echo "       so the commit history is available."
         echo ""
 
-        npx --yes @cachly-dev/mcp-server@latest learn-git . \
+        npx -y @cachly-dev/mcp-server@latest learn-git . \
           --instance-id "$CACHLY_BRAIN_INSTANCE_ID" \
           --max-commits "${{ inputs.learn-max-commits }}" || true
 
@@ -592,7 +592,7 @@ runs:
         echo "   Instance: $CACHLY_INSTANCE_ID"
 
         # Run the brain_hygiene MCP tool via the server CLI
-        RESULT=$(npx --yes @cachly-dev/mcp-server@latest hygiene \
+        RESULT=$(npx -y @cachly-dev/mcp-server@latest hygiene \
           --instance-id "$CACHLY_INSTANCE_ID" 2>&1) || {
           echo "⚠️  Brain hygiene CLI unavailable — falling back to API call."
           # Fallback: call the brain_hygiene tool via the /api/v1/mcp endpoint if available
