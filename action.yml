@@ -591,21 +591,21 @@ runs:
         echo "🧹 Cachly Brain — running hygiene sweep..."
         echo "   Instance: $CACHLY_INSTANCE_ID"
 
-        # Run the brain_hygiene MCP tool via the server CLI
-        RESULT=$(npx -y @cachly-dev/mcp-server@latest hygiene \
-          --instance-id "$CACHLY_INSTANCE_ID" 2>&1) || {
-          echo "⚠️  Brain hygiene CLI unavailable — falling back to API call."
-          # Fallback: call the brain_hygiene tool via the /api/v1/mcp endpoint if available
-          RESULT=$(curl -sf \
-            -X POST \
-            -H "Authorization: Bearer $CACHLY_API_KEY" \
-            -H "Content-Type: application/json" \
-            -d "{\"tool\":\"brain_hygiene\",\"args\":{\"instance_id\":\"$CACHLY_INSTANCE_ID\"}}" \
-            "${CACHLY_API_URL}/api/v1/mcp/call" 2>&1) || RESULT="Hygiene skipped (offline)"
-        }
+        # Degrade gracefully without secrets, and never fail the host CI.
+        if [ -z "${CACHLY_API_KEY:-}" ] || [ -z "${CACHLY_INSTANCE_ID:-}" ]; then
+          echo "::warning::Brain hygiene did not run: api-key / instance-id not configured."
+          exit 0
+        fi
 
+        # Only the CLI's own closing line proves the sweep: a server version without
+        # this command ends with exit code 0 and has done nothing.
+        CODE=0
+        RESULT=$(npx -y @cachly-dev/mcp-server@latest hygiene \
+          --instance-id "$CACHLY_INSTANCE_ID" 2>&1 < /dev/null) || CODE=$?
         echo "$RESULT"
-        echo "✅ Brain hygiene sweep complete."
+        if [ "$CODE" -ne 0 ] || [[ "$RESULT" != *"Brain hygiene complete"* ]]; then
+          echo "::warning::Brain hygiene did not run. The reason is in the log above. This does not fail your workflow."
+        fi
 
     # ── mode: confirm ───────────────────────────────────────────────────────────
     - name: Confirm CI outcome to Brain (closed-loop calibration)

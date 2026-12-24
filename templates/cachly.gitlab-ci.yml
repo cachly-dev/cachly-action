@@ -176,21 +176,19 @@ variables:
   script:
     - |
       echo "🧹 Cachly Brain — running hygiene sweep..."
-      if npx -y @cachly-dev/mcp-server@latest hygiene --instance-id "$CACHLY_INSTANCE_ID"; then
-        echo "✅ Brain hygiene sweep complete."
-      else
-        echo "⚠️  Brain hygiene CLI unavailable — falling back to API call."
-        # node:20 ships a global fetch, so the fallback needs no curl in the image.
-        node -e '
-          const api = (process.env.CACHLY_API_URL || "https://api.cachly.dev").replace(/\/+$/, "");
-          fetch(api + "/api/v1/mcp/call", {
-            method: "POST",
-            headers: { Authorization: "Bearer " + process.env.CACHLY_API_KEY, "Content-Type": "application/json" },
-            body: JSON.stringify({ tool: "brain_hygiene", args: { instance_id: process.env.CACHLY_INSTANCE_ID } }),
-          }).then(r => r.text()).then(t => console.log(t)).catch(e => console.log("Hygiene skipped (offline): " + e.message));
-        '
-        echo "✅ Brain hygiene sweep complete."
+      if [ -z "${CACHLY_API_KEY:-}" ] || [ -z "${CACHLY_INSTANCE_ID:-}" ]; then
+        echo "⚠️  Brain hygiene did not run: CACHLY_API_KEY / CACHLY_INSTANCE_ID not configured."
+        exit 0
       fi
+      # Only the closing line of the CLI proves the sweep: a server version without
+      # this command ends with exit code 0 and has done nothing.
+      CODE=0
+      RESULT=$(npx -y @cachly-dev/mcp-server@latest hygiene --instance-id "$CACHLY_INSTANCE_ID" 2>&1 < /dev/null) || CODE=$?
+      echo "$RESULT"
+      case "$CODE:$RESULT" in
+        0:*"Brain hygiene complete"*) ;;
+        *) echo "⚠️  Brain hygiene did not run. The reason is in the log above. This does not fail your pipeline." ;;
+      esac
 
 # ── Examples (copy into your .gitlab-ci.yml, do not uncomment here) ───────────
 #

@@ -69,14 +69,14 @@ best-effort: missing secrets or an unreachable API never fail your CI.
 
 ### `hygiene`
 
-Weekly Brain sweep. Archives stale lessons, flags provisional knowledge, and removes orphaned entries. Schedule via `workflow_dispatch` or a weekly cron — keeps Brain quality high over time.
+Weekly Brain sweep. Flags lessons with low confidence, archives stale ones and settles contradictions. Archived lessons stay in recall. Schedule it with a weekly cron. If the sweep cannot run, the log shows a warning with the reason and your workflow stays green.
 
 ## GitLab CI/CD
 
 On GitLab? The same Brain and the same closed-loop self-calibration are
 available for the `learn`, `scan`, `confirm` and `hygiene` modes via the GitLab template at
 [`templates/cachly.gitlab-ci.yml`](templates/cachly.gitlab-ci.yml)
-(`setup`, `predict` and `hygiene` are GitHub-Action-only for now). Add to your
+(`setup` and `predict` are GitHub-Action-only for now). Add to your
 `.gitlab-ci.yml`:
 
 ```yaml
