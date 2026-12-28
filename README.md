@@ -67,9 +67,23 @@ outcome `failure`, linked to the failing run) — so the next PR that touches th
 same area gets a "your Brain would have warned you" prediction. Both calls are
 best-effort: missing secrets or an unreachable API never fail your CI.
 
+The lesson carries this repository as its project, so your AI editors leave it out
+when you work in another project. `learn` marks its lessons the same way. The scan
+modes look at the failure lessons of every project in the Brain.
+
 ### `hygiene`
 
 Weekly Brain sweep. Flags lessons with low confidence, archives stale ones and settles contradictions. Archived lessons stay in recall. Schedule it with a weekly cron. If the sweep cannot run, the log shows a warning with the reason and your workflow stays green.
+
+### What you see
+
+`scan`, `predict` and `confirm` add one line to the log and to the summary page of
+the run, only when there is something to count:
+
+```
+cachly: brought back 2 lessons (deploy:k8s +1)
+cachly: saved 1 lesson (deploy:k8s) · project shop-api
+```
 
 ## GitLab CI/CD
 
@@ -106,7 +120,8 @@ cachly-confirm:
 Set `CACHLY_API_KEY` (masked) in **Settings → CI/CD → Variables**. Outcomes are
 reported to the Brain as source `gitlab_ci`. On a failed pipeline the `confirm`
 job records the failure as a Brain lesson automatically (same as the GitHub
-Action). The Cachly VS Code and JetBrains plugins auto-detect a GitLab `origin`
+Action), marked with your GitLab project. The job log shows the same lines as
+above. The Cachly VS Code and JetBrains plugins auto-detect a GitLab `origin`
 and scaffold this for you on setup.
 
 ## Inputs
@@ -324,8 +339,9 @@ env:
 # Alice's workflow stores a lesson after a successful deploy:
 - name: Store deploy lesson
   run: |
-    curl -sX POST https://api.cachly.dev/v1/brain/learn \
+    curl -sX POST "https://api.cachly.dev/api/v1/instances/$CACHLY_INSTANCE_ID/learn" \
       -H "Authorization: Bearer ${{ secrets.CACHLY_API_KEY }}" \
+      -H "Content-Type: application/json" \
       -d '{"topic":"deploy:k8s-timeout","outcome":"success",
            "what_worked":"Increase readinessProbe.failureThreshold to 10","author":"alice"}'
 

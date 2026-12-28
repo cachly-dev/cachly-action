@@ -78,6 +78,15 @@ variables:
       for f in failures:
           print(f"  • {f.get('topic','?')} ({int(f.get('confidence',0)*100)}%) — {f.get('message','')}")
 
+      # One line for people. Others write to the Brain too: no control or invisible characters, cut.
+      if failures:
+          first = " ".join(str(failures[0].get("topic", "")).split())
+          first = "".join(c for c in first if c.isprintable() and c not in "()").strip()
+          first = first[:59] + "…" if len(first) > 60 else first
+          more = f" +{len(failures) - 1}" if len(failures) > 1 else ""
+          label = f" ({first}{more})" if first else ""
+          print(f"cachly: brought back {len(failures)} lesson{'' if len(failures) == 1 else 's'}{label}")
+
       # Persist topics so a downstream confirm job can self-calibrate.
       with open("cachly_scan.env", "w") as fh:
           fh.write("CACHLY_SCAN_TOPICS=" + ",".join(f.get("topic", "") for f in failures) + "\n")
@@ -99,7 +108,7 @@ variables:
   script:
     - |
       python3 - <<'PY'
-      import os, json, urllib.request, urllib.error
+      import os, re, json, hashlib, urllib.request, urllib.error
 
       api = os.environ.get("CACHLY_API_URL", "https://api.cachly.dev").rstrip("/")
       inst = os.environ["CACHLY_INSTANCE_ID"]
@@ -127,6 +136,17 @@ variables:
           )
           return urllib.request.urlopen(req, timeout=15)
 
+      def project(url):
+          # This repository, with the same id as in the cachly MCP server: AI editors leave the
+          # lesson out in other projects. Same rule as scripts/lesson.py.
+          m = re.match(r"(?i)https?://(?:[^@/\s]+@)?([^:/\s]+)(?::\d+)?/(.+)$", url.strip())
+          parts = [p for p in re.sub(r"(?i)\.git$", "", m.group(2).rstrip("/")).split("/") if p] if m else []
+          if not parts:
+              return None
+          canonical = f"git:{m.group(1).lower()}/{'/'.join(parts).lower()}"
+          name = re.sub(r"[^a-zA-Z0-9._-]+", "-", parts[-1]).strip("-")[:48]
+          return {"id": "p_" + hashlib.sha256(canonical.encode()).hexdigest()[:16], "name": name or "project"}
+
       # A red pipeline becomes a Brain lesson (parity with the GitHub Action's
       # confirm mode) so the next MR scan can warn "your Brain would have caught
       # this". Best-effort — never fails the pipeline.
@@ -142,9 +162,24 @@ variables:
               "tags": ["ci", "auto-learn"],
               "source": "gitlab_ci",
           }
+          here = project(os.environ.get("CI_PROJECT_URL", ""))
+          if here:
+              lesson["projekt"] = here
           try:
-              post("learn", lesson)
-              print(f"🧠 CI failure recorded as Brain lesson: {fail_topic}")
+              with post("learn", lesson) as r:
+                  try:
+                      answer = dict(json.load(r))
+                  except Exception:  # stored, but the answer is not readable
+                      answer = {}
+              # One line for people: no control or invisible characters, cut.
+              name = " ".join(str(answer.get("topic") or fail_topic).split())
+              name = "".join(c for c in name if c.isprintable() and c not in "()").strip()
+              name = name[:59] + "…" if len(name) > 60 else name
+              label = f" ({name})" if name else ""
+              if answer.get("proposed") is True:
+                  print(f"cachly: 1 lesson{label} waiting for approval")
+              else:
+                  print(f"cachly: saved 1 lesson{label}" + (f" · project {here['name']}" if here else ""))
           except (urllib.error.URLError, urllib.error.HTTPError) as e:
               print(f"⚠️  Brain learn API unreachable — failure lesson skipped (non-blocking): {e}")
 

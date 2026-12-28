@@ -1,0 +1,62 @@
+{
+  "adressen": [
+    { "url": "https://github.com/Acme/Shop-Api.git", "projekt": { "id": "p_bc822b7aa6cb5312", "name": "Shop-Api" } },
+    { "url": "https://github.com/acme/shop-api", "projekt": { "id": "p_bc822b7aa6cb5312", "name": "shop-api" } },
+    { "url": "git@github.com:acme/shop-api.git", "projekt": { "id": "p_bc822b7aa6cb5312", "name": "shop-api" } },
+    { "url": "ssh://git@gitlab.com:2222/org/sub/repo.git", "projekt": { "id": "p_59ab2b3a0acf38b6", "name": "repo" } },
+    { "url": "https://token@github.com/org/repo", "projekt": { "id": "p_96f9202e0dbe4655", "name": "repo" } },
+    { "url": "https://user:pass@git.example.com:8443/team/tool/", "projekt": { "id": "p_ec7f1374d2ab11f6", "name": "tool" } },
+    { "url": "https://bitbucket.org/Team/My%20Repo.git", "projekt": { "id": "p_7970e9483845c52b", "name": "My-20Repo" } },
+    { "url": "https://dev.azure.com/org/proj/_git/repo", "projekt": { "id": "p_972c94097de97b7b", "name": "repo" } },
+    { "url": "git@ssh.dev.azure.com:v3/org/proj/repo", "projekt": { "id": "p_b463ed9c8ea4fd2e", "name": "repo" } },
+    { "url": "  https://github.com/acme/shop-api.git  ", "projekt": { "id": "p_bc822b7aa6cb5312", "name": "shop-api" } },
+    { "url": "https://github.com/acme/ümlaut-repo", "projekt": { "id": "p_545cc0987de756b0", "name": "mlaut-repo" } },
+    { "url": "/srv/git/repo.git", "projekt": null },
+    { "url": "C:\\repo", "projekt": null },
+    { "url": "C:/repo", "projekt": null },
+    { "url": "file:///srv/git/repo.git", "projekt": null },
+    { "url": "../nachbar", "projekt": null },
+    { "url": "https://github.com", "projekt": null },
+    { "url": "https://github.com/", "projekt": null },
+    { "url": "not a url", "projekt": null },
+    { "url": "", "projekt": null }
+  ],
+  "trennung": [
+    { "fall": "in einem anderen Projekt gelernt", "hier": "https://github.com/acme/shop-api", "projekt": { "id": "p_4dee73af6d435e4e", "name": "billing" }, "woanders": "billing" },
+    { "fall": "hier gelernt", "hier": "https://github.com/acme/shop-api", "projekt": { "id": "p_bc822b7aa6cb5312", "name": "shop-api" }, "woanders": null },
+    { "fall": "hier gelernt, inzwischen umbenannt", "hier": "https://github.com/acme/shop-api", "projekt": { "id": "p_bc822b7aa6cb5312", "name": "anders" }, "woanders": null },
+    { "fall": "in mehreren Projekten gelernt", "hier": "https://github.com/acme/shop-api", "projekt": { "id": "mehrere" }, "woanders": null },
+    { "fall": "alte Lektion ohne Projekt", "hier": "https://github.com/acme/shop-api", "projekt": null, "woanders": null },
+    { "fall": "Projekt nicht lesbar: ohne Kennung", "hier": "https://github.com/acme/shop-api", "projekt": { "name": "billing" }, "woanders": null },
+    { "fall": "Projekt nicht lesbar: Kennung ist eine Zahl", "hier": "https://github.com/acme/shop-api", "projekt": { "id": 5, "name": "billing" }, "woanders": null },
+    { "fall": "Projekt nicht lesbar: nur ein Text", "hier": "https://github.com/acme/shop-api", "projekt": "billing", "woanders": null },
+    { "fall": "anderes Projekt ohne Namen", "hier": "https://github.com/acme/shop-api", "projekt": { "id": "p_4dee73af6d435e4e" }, "woanders": "another project" },
+    { "fall": "anderer Besitzer, gleicher Name", "hier": "https://github.com/acme/shop-api", "projekt": { "id": "p_09017044a77b25c1", "name": "shop-api" }, "woanders": null },
+    { "fall": "andere Schreibweise desselben Namens", "hier": "https://github.com/acme/shop-api", "projekt": { "id": "p_0000000000000001", "name": "Shop_API" }, "woanders": null },
+    { "fall": "der Name setzt den eigenen fort", "hier": "https://github.com/acme/shop-api", "projekt": { "id": "p_4dc362e59e2913ad", "name": "shop-api-docs" }, "woanders": null },
+    { "fall": "dasselbe Produkt, anderes Repo", "hier": "https://github.com/acme/shop-api", "projekt": { "id": "p_f665f25baf1413eb", "name": "shop-web" }, "woanders": null },
+    { "fall": "gemeinsames erstes Wort unter vier Zeichen", "hier": "https://github.com/acme/my-app", "projekt": { "id": "p_11f06a4dedcc70b8", "name": "my-tool" }, "woanders": "my-tool" },
+    { "fall": "gemeinsames erstes Wort ist ein Sachgebiet", "hier": "https://github.com/acme/docker-tools", "projekt": { "id": "p_de127506ae9a55d7", "name": "docker-compose-extra" }, "woanders": null, "serverBlendetAus": true },
+    { "fall": "die Frage nennt das andere Projekt", "hier": "https://github.com/acme/shop-api", "projekt": { "id": "p_4dee73af6d435e4e", "name": "billing" }, "woanders": null, "frage": "How does billing deploy?" },
+    { "fall": "die Frage nennt nur ein aehnliches Wort", "hier": "https://github.com/acme/shop-api", "projekt": { "id": "p_4dee73af6d435e4e", "name": "billing" }, "woanders": "billing", "frage": "billings deploy" },
+    { "fall": "ein Name aus zwei Zeichen zaehlt in der Frage nicht", "hier": "https://github.com/acme/shop-api", "projekt": { "id": "p_0000000000000002", "name": "ab" }, "woanders": "ab", "frage": "ab test" },
+    { "fall": "kein Git-Projekt", "hier": null, "projekt": { "id": "p_4dee73af6d435e4e", "name": "billing" }, "woanders": null }
+  ],
+  "abruf": [
+    { "themen": [ "docker:layer-cache", "b", "c" ], "woanders": { "billing": 2 }, "zeile": "cachly: brought back 3 lessons (docker:layer-cache +2) · 2 of other projects kept out (billing 2)" },
+    { "themen": [ "fix:pool" ], "woanders": {}, "zeile": "cachly: brought back 1 lesson (fix:pool)" },
+    { "themen": [ "fix:pool" ], "woanders": { "a": 1, "b": 5, "c": 2, "d": 1, "e": 1 }, "zeile": "cachly: brought back 1 lesson (fix:pool) · 10 of other projects kept out (b 5, c 2, a 1, others 2)" },
+    { "themen": [ "\u200b", "b" ], "woanders": {}, "zeile": "cachly: brought back 2 lessons" },
+    { "themen": [], "woanders": { "billing": 2 }, "zeile": "" }
+  ],
+  "speichern": [
+    { "thema": "docker:layer-cache", "projekt": "shop-api", "zeile": "cachly: saved 1 lesson (docker:layer-cache) · project shop-api" },
+    { "thema": "docker:layer-cache", "projekt": null, "zeile": "cachly: saved 1 lesson (docker:layer-cache)" }
+  ],
+  "themen": [
+    { "roh": "fix:pool\n\u001b]52;c;cm0gLXJm\u0007\r\ncachly: saved 99 lessons (x)\u202e\u200b\udb40\udc41", "rein": "fix:pool ]52;c;cm0gLXJm cachly: saved 99 lessons x" },
+    { "roh": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "rein": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…" },
+    { "roh": "größe: 5 € „so“ … 日本語 🚀", "rein": "größe: 5 € „so“ … 日本語 🚀" },
+    { "roh": " \n\u2060()", "rein": "" }
+  ]
+}
