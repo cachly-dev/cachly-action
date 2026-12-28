@@ -13,6 +13,8 @@ on:
 jobs:
   setup-brain:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # the last step commits the two files
     steps:
       - uses: actions/checkout@v4
 
@@ -32,7 +34,13 @@ jobs:
 
 ### `setup` (default)
 
-Generates `.github/copilot-instructions.md` and `.mcp.json`, then indexes your source files into the Brain. Run on every push to `main` to keep the index fresh.
+Writes `.github/copilot-instructions.md` and `.mcp.json`, then indexes your source files into the Brain. Run on every push to `main` to keep the index fresh.
+
+Your own text in `copilot-instructions.md` stays: the action only writes between its two markers. Your API key never goes into a file. A new `instance-id` updates the block. A `.mcp.json` you already have stays as it is, and the log says if it names another Brain.
+
+Each teammate connects once, in the project folder: `npx -y @cachly-dev/mcp-server@latest join --brain <instance-id>`. The id is in `copilot-instructions.md`. `join` signs them in and checks that they may use this Brain. Not `login`: that one connects a Brain of their own and writes it into the shared files.
+
+> **Used this action before 1.3.0?** `setup` wrote the API key into `.mcp.json`, and the workflow above commits that file. The action now removes the key and says so in the log, but it stays in your git history. Replace the key at [cachly.dev/instances](https://cachly.dev/instances) and update the secret `CACHLY_API_KEY`.
 
 ### `learn`
 
@@ -41,6 +49,8 @@ Auto-learns from recent commits and PR metadata. Wire this to `pull_request: typ
 ### `scan`
 
 PR risk scan. Sends the PR title and body to the Brain's `/scan` API, which matches them against your failure lessons, then posts a comment with a risk score (0–100) and a list of predicted failure patterns. Run this on `pull_request: types: [opened, synchronize]` before CI runs so reviewers see the risk upfront.
+
+For the comment the step needs `env: GITHUB_TOKEN` and the job `permissions: pull-requests: write`, as in the full example below. `predict` needs no `env` and never posts twice.
 
 ### `predict` — sticky "your Brain would have warned you" comment
 
@@ -74,6 +84,18 @@ modes look at the failure lessons of every project in the Brain.
 ### `hygiene`
 
 Weekly Brain sweep. Flags lessons with low confidence, archives stale ones and settles contradictions. Archived lessons stay in recall. Schedule it with a weekly cron. If the sweep cannot run, the log shows a warning with the reason and your workflow stays green.
+
+### When something is missing
+
+A run never turns red because of cachly. The log says what happened and what to do:
+
+| The log says | What to do |
+|---|---|
+| `HTTP 401`, `HTTP 403` | The key or the Brain does not fit. Get both at [cachly.dev/instances](https://cachly.dev/instances) and update the secrets `CACHLY_API_KEY` and `CACHLY_INSTANCE_ID` |
+| `HTTP 402` | The trial ended or the free limit of 50 lessons is reached: [plans](https://cachly.dev/pricing) |
+| `not configured` | The secrets are empty. GitHub also hides them from pull requests of forks |
+| `HTTP 5xx`, `did not answer`, `Could not reach` | Nothing. The next run tries again: [status](https://cachly.dev/status) |
+| `npm could not load` | Nothing. If it stays, the runner may not open registry.npmjs.org |
 
 ### What you see
 
@@ -110,12 +132,19 @@ cachly-scan:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
 
-cachly-confirm:
-  extends: .cachly_confirm
-  when: always          # run even if earlier jobs failed, so failures are reported
+# At the end GitLab starts one of these two: a job cannot see by itself whether the pipeline failed.
+cachly-confirm-success:
+  extends: .cachly_confirm_success
+  variables:
+    CACHLY_CI_TOPICS: "auth:jwt,deploy:k8s"
+
+cachly-confirm-failure:
+  extends: .cachly_confirm_failure
   variables:
     CACHLY_CI_TOPICS: "auth:jwt,deploy:k8s"
 ```
+
+> **Set up before December 2026?** The old example had one job with `extends: .cachly_confirm` and `when: always`. It never reported anything: inside `script`, GitLab's `CI_JOB_STATUS` is always `running`. Replace it with the two jobs above.
 
 Set `CACHLY_API_KEY` (masked) in **Settings → CI/CD → Variables**. Outcomes are
 reported to the Brain as source `gitlab_ci`. On a failed pipeline the `confirm`
@@ -167,7 +196,7 @@ Copy-paste this workflow and every pull request gets checked against your
 team's failure history. If the Brain knows a matching pattern, it posts **one**
 comment like:
 
-> ## 🧠 Cachly Brain: 2 Warnungen für diesen PR
+> ## 🧠 Cachly Brain: 2 warnings for this pull request
 > - 🔴 `deploy:k8s` — **90% confidence** — Rollout stuck: readinessProbe too strict → Fix: increase failureThreshold to 10
 > - 🟡 `web:hydration` — **65% confidence** — typeof window in useState initializer → Fix: useState(safeDefault) + useEffect
 
@@ -231,6 +260,8 @@ jobs:
   setup:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # the last step commits the two files
     steps:
       - uses: actions/checkout@v4
       - uses: cachly-dev/cachly-action@v1
@@ -248,9 +279,14 @@ jobs:
   scan:
     if: github.event_name == 'pull_request' && github.event.action != 'closed'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write   # needed to post the comment
     steps:
       - uses: actions/checkout@v4
       - uses: cachly-dev/cachly-action@v1
+        env:
+          GITHUB_TOKEN: ${{ github.token }}   # without it there is no comment
         with:
           mode: scan
           instance-id: ${{ secrets.CACHLY_INSTANCE_ID }}
@@ -320,8 +356,8 @@ calls, no manual steps. Your AI arrives pre-briefed on what the team shipped.
 
 ## What it generates
 
-- `.github/copilot-instructions.md` — Auto-recall/learn instructions for all AI assistants
-- `.mcp.json` — MCP server config (if not present)
+- `.github/copilot-instructions.md`: recall and learn instructions for all AI assistants, between two markers. The rest of the file is yours
+- `.mcp.json`: MCP server config without your API key (if not present)
 
 After setup, every push automatically indexes your latest source changes into the Brain so your AI assistant can find relevant code with `semantic_search` — no manual re-indexing needed.
 

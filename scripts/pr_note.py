@@ -26,6 +26,9 @@ import time
 import urllib.error
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # auch mit python -I
+import refusal  # noqa: E402
+
 MARKER = "<!-- cachly-u1-pr-note -->"
 OPT_OUT_LABEL = "no-cachly"
 CACHLY_TIMEOUT = 5.0   # Sekunden, Aufruf an cachly
@@ -190,6 +193,26 @@ def lektionen_holen(api, inst, key, anfrage):
     return [l for l in d["lessons"] if isinstance(l, dict)][:MAX_LESSONS], str(d.get("reason", ""))
 
 
+def absage(e):
+    """Sagt, warum cachly keine Lektionen schickte: dieselben Saetze wie in den anderen Schritten (refusal.py).
+
+    Bis 1.2.0 hiess alles "cachly not reachable or answered nonsense", auch ein abgelehnter Schluessel.
+    """
+    antwort = {}
+    if isinstance(e, urllib.error.HTTPError):
+        status = str(e.code)
+        try:
+            antwort = json.loads(e.read().decode("utf-8", "replace"))
+        except (ValueError, OSError):
+            pass
+    elif isinstance(e, TimeoutError) or isinstance(getattr(e, "reason", None), TimeoutError):
+        status = "timeout"
+    else:
+        status = "200" if isinstance(e, ValueError) else "000"
+    refusal.zeige("Team note skipped", *refusal.satz(status, antwort))
+    sys.exit(0)
+
+
 # ----------------------------------------------------------------------- Lauf
 
 def lauf():
@@ -224,8 +247,11 @@ def lauf():
     if not isinstance(kopf, dict) or kopf.get("fork") is True or (kopf.get("full_name") or "") != (rep.get("full_name") or repo):
         ende("pull request comes from a fork, skipping")
 
-    if not key or not inst or not token or not repo:
-        ende("api-key, instance-id, github-token or repository missing, skipping")
+    if not key or not inst:
+        refusal.main(["keys", "Team note skipped"])
+        sys.exit(0)
+    if not token or not repo:
+        ende("github-token or repository missing, skipping")
 
     nummer = pr["number"]
     labels = [l.get("name") for l in (pr.get("labels") or []) if isinstance(l, dict)]
@@ -243,8 +269,8 @@ def lauf():
     }
     try:
         lektionen, grund = lektionen_holen(api, inst, key, anfrage)
-    except Exception:
-        ende("cachly not reachable or answered nonsense, skipping")
+    except Exception as e:
+        absage(e)
 
     if abgewaehlt:
         lektionen = []

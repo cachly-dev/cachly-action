@@ -27,34 +27,82 @@ variables:
 # ── mode: learn ──────────────────────────────────────────────────────────────
 # Auto-learn from recent commits. Run on merges to your default branch.
 .cachly_learn:
-  image: node:20-slim
+  image: node:20 # not -slim: that one has no git, and learn-git reads the history with it
   variables:
     GIT_DEPTH: "0" # full history so learn-git can read commits
   script:
-    - echo "🧠 Cachly Brain — auto-learning from recent git commits..."
-    - >
-      npx -y @cachly-dev/mcp-server@latest learn-git .
-      --instance-id "$CACHLY_INSTANCE_ID"
-      --max-commits "$CACHLY_LEARN_MAX_COMMITS" || true
-    - echo "✅ Brain learned from merged commits."
+    - |
+      echo "🧠 Cachly Brain: learning from recent git commits..."
+      if [ -z "${CACHLY_API_KEY:-}" ] || [ -z "${CACHLY_INSTANCE_ID:-}" ]; then
+        echo "⚠️  Nothing was learned: CACHLY_API_KEY / CACHLY_INSTANCE_ID not configured. Create both at https://cachly.dev/setup-ai and save them under Settings > CI/CD > Variables."
+        exit 0
+      fi
+      CODE=0
+      RESULT=$(npx -y @cachly-dev/mcp-server@latest learn-git . --instance-id "$CACHLY_INSTANCE_ID" --max-commits "$CACHLY_LEARN_MAX_COMMITS" 2>&1 < /dev/null) || CODE=$?
+      echo "$RESULT"
+      case "$CODE:$RESULT" in
+        0:*"Ingested: **0**"*|0:*"no new commits since"*) echo "ℹ️  No new lessons in these commits." ;;
+        0:*"Ingested: **"*) echo "✅ Brain learned from merged commits." ;;
+        *"(401)"*|*"(403)"*|*"API error 404"*) echo "⚠️  Nothing was learned: cachly refused the API key or the Brain. Check the CI/CD variables CACHLY_API_KEY and CACHLY_INSTANCE_ID against https://cachly.dev/instances. This does not fail your pipeline." ;;
+        *"API error 402"*) echo "⚠️  Nothing was learned: the plan of this Brain does not cover it (see above). Next step: https://cachly.dev/pricing or a fresh access at https://cachly.dev/setup-ai. This does not fail your pipeline." ;;
+        *) echo "⚠️  Nothing was learned. The reason is in the log above, the next pipeline tries again. Status: https://cachly.dev/status. This does not fail your pipeline." ;;
+      esac
 
 # ── mode: scan ───────────────────────────────────────────────────────────────
 # Predict failures for a merge request before it merges. Non-blocking.
 .cachly_scan:
   image: python:3.12-slim
-  before_script:
-    - pip install --quiet requests >/dev/null 2>&1 || true
   script:
     - |
       python3 - <<'PY'
       import os, json, urllib.request, urllib.error
 
       api = os.environ.get("CACHLY_API_URL", "https://api.cachly.dev").rstrip("/")
-      inst = os.environ["CACHLY_INSTANCE_ID"]
-      key = os.environ["CACHLY_API_KEY"]
+      inst = os.environ.get("CACHLY_INSTANCE_ID", "")
+      key = os.environ.get("CACHLY_API_KEY", "")
+      if not inst or not key:
+          print("⚠️  Brain scan skipped: CACHLY_API_KEY / CACHLY_INSTANCE_ID not configured. Create both at https://cachly.dev/setup-ai and save them under Settings > CI/CD > Variables. Protected variables exist only on protected branches.")
+          raise SystemExit(0)
       title = os.environ.get("CI_MERGE_REQUEST_TITLE", os.environ.get("CI_COMMIT_TITLE", ""))
       body = os.environ.get("CI_MERGE_REQUEST_DESCRIPTION", "")[:1800]
       top_k = int(os.environ.get("CACHLY_SCAN_TOP_K", "5"))
+
+      def refusal(e):
+          # What happened and what to do next, in one sentence. The GitHub Action says the same (scripts/refusal.py).
+          code, reason = getattr(e, "code", 0), getattr(e, "reason", None)
+          try:
+              d = json.loads(e.read().decode("utf-8", "replace"))
+          except Exception:
+              d = {}
+          d = d if isinstance(d, dict) else {}
+          said = " ".join(str(d.get("error") or "").split())[:300]
+          keys, again = "https://cachly.dev/instances", "The next pipeline tries again."
+          if code == 401:
+              return f"cachly did not accept the API key (HTTP 401). Create one at {keys} and save it as the CI/CD variable CACHLY_API_KEY."
+          if code == 402:
+              url = str(d.get("upgrade_url") or d.get("renew_url") or "")
+              return f"{said} (HTTP 402) Next step: {url if url.startswith('https://cachly.dev/') else 'https://cachly.dev/pricing'}"
+          if code == 403 and d.get("reason") == "scope_read_only":
+              return f"This API key can only read (HTTP 403). Create one with write access at {keys} and save it as the CI/CD variable CACHLY_API_KEY."
+          if code == 403:
+              return f"This API key has no access to this Brain (HTTP 403). Check the CI/CD variable CACHLY_INSTANCE_ID, or take the key of that Brain: {keys}"
+          if code == 404:
+              return f"cachly does not know this Brain (HTTP 404). Check the CI/CD variable CACHLY_INSTANCE_ID: {keys}"
+          if code == 409 and "not running" in said:
+              return f"The Brain is not running (HTTP 409). Start it at {keys}. {again}"
+          if code == 409:
+              return "Another writer already stored this topic as working, that lesson was kept (HTTP 409)."
+          if code == 429:
+              return f"Too many requests or failed sign-ins (HTTP 429). {again} If this stays, create a new API key: {keys}"
+          if code >= 500:
+              return f"cachly had a problem (HTTP {code}). {again} Status: https://cachly.dev/status"
+          if code:
+              return f"cachly refused the request (HTTP {code}). {said or 'Your Brains and keys: ' + keys}"
+          if isinstance(e, TimeoutError) or isinstance(reason, TimeoutError):
+              return f"cachly did not answer in time. {again} Status: https://cachly.dev/status"
+          if isinstance(e, ValueError):
+              return "Something on the way answered instead of cachly, for example a proxy. Check that the runner may open https://api.cachly.dev."
+          return f"Could not reach cachly. {again} If this stays, the runner may not open https://api.cachly.dev."
 
       payload = json.dumps({"pr_title": title, "pr_body": body, "top_k": top_k}).encode()
       req = urllib.request.Request(
@@ -65,9 +113,9 @@ variables:
       )
       try:
           with urllib.request.urlopen(req, timeout=15) as r:
-              d = json.load(r)
-      except (urllib.error.URLError, urllib.error.HTTPError) as e:
-          print(f"⚠️  Brain scan API unreachable — skipping (non-blocking): {e}")
+              d = dict(json.load(r))
+      except (OSError, ValueError, TypeError) as e:  # URLError, HTTPError and a timeout while reading are all OSError
+          print(f"⚠️  Brain scan skipped: {refusal(e)} This does not fail your pipeline.")
           raise SystemExit(0)
 
       risk = d.get("risk_score", 0)
@@ -101,18 +149,25 @@ variables:
 # boosts confirmed failures (+15%) and decays false positives (−10%).
 # Set CACHLY_CI_TOPICS to the topics this pipeline touched; CACHLY_SCAN_TOPICS
 # is inherited automatically from a prior .cachly_scan job via dotenv.
+#
+# Use .cachly_confirm_success AND .cachly_confirm_failure: a job cannot see whether
+# the pipeline failed (CI_JOB_STATUS is "running" inside `script`), but GitLab
+# starts the right one of the two at the end of the pipeline.
 .cachly_confirm:
   image: python:3.12-slim
   variables:
-    CACHLY_CI_JOB_STATUS: "$CI_JOB_STATUS" # GitLab sets this for after_script / when:always
+    CACHLY_CI_JOB_STATUS: "" # success, failed or canceled
   script:
     - |
       python3 - <<'PY'
       import os, re, json, hashlib, urllib.request, urllib.error
 
       api = os.environ.get("CACHLY_API_URL", "https://api.cachly.dev").rstrip("/")
-      inst = os.environ["CACHLY_INSTANCE_ID"]
-      key = os.environ["CACHLY_API_KEY"]
+      inst = os.environ.get("CACHLY_INSTANCE_ID", "")
+      key = os.environ.get("CACHLY_API_KEY", "")
+      if not inst or not key:
+          print("⚠️  CI outcome not reported: CACHLY_API_KEY / CACHLY_INSTANCE_ID not configured. Create both at https://cachly.dev/setup-ai and save them under Settings > CI/CD > Variables. Protected variables exist only on protected branches.")
+          raise SystemExit(0)
       status = os.environ.get("CACHLY_CI_JOB_STATUS", "").strip().lower()
       # GitLab statuses → Brain statuses
       status = {"success": "success", "failed": "failure", "canceled": "cancelled"}.get(status, status)
@@ -126,6 +181,49 @@ variables:
       if status == "cancelled":
           print("ℹ️  Pipeline cancelled — not reporting to Brain.")
           raise SystemExit(0)
+      if status not in ("success", "failure"):
+          # Inside `script`, CI_JOB_STATUS is always "running": it is about this job, not about the pipeline.
+          print("⚠️  CI outcome not reported: a GitLab job cannot see whether the pipeline failed. Use two jobs instead of one: "
+                "`extends: .cachly_confirm_success` and `extends: .cachly_confirm_failure` "
+                "(https://github.com/cachly-dev/cachly-action#gitlab-cicd). This does not fail your pipeline.")
+          raise SystemExit(0)
+
+      def refusal(e):
+          # What happened and what to do next, in one sentence. The GitHub Action says the same (scripts/refusal.py).
+          code, reason = getattr(e, "code", 0), getattr(e, "reason", None)
+          try:
+              d = json.loads(e.read().decode("utf-8", "replace"))
+          except Exception:
+              d = {}
+          d = d if isinstance(d, dict) else {}
+          said = " ".join(str(d.get("error") or "").split())[:300]
+          keys, again = "https://cachly.dev/instances", "The next pipeline tries again."
+          if code == 401:
+              return f"cachly did not accept the API key (HTTP 401). Create one at {keys} and save it as the CI/CD variable CACHLY_API_KEY."
+          if code == 402:
+              url = str(d.get("upgrade_url") or d.get("renew_url") or "")
+              return f"{said} (HTTP 402) Next step: {url if url.startswith('https://cachly.dev/') else 'https://cachly.dev/pricing'}"
+          if code == 403 and d.get("reason") == "scope_read_only":
+              return f"This API key can only read (HTTP 403). Create one with write access at {keys} and save it as the CI/CD variable CACHLY_API_KEY."
+          if code == 403:
+              return f"This API key has no access to this Brain (HTTP 403). Check the CI/CD variable CACHLY_INSTANCE_ID, or take the key of that Brain: {keys}"
+          if code == 404:
+              return f"cachly does not know this Brain (HTTP 404). Check the CI/CD variable CACHLY_INSTANCE_ID: {keys}"
+          if code == 409 and "not running" in said:
+              return f"The Brain is not running (HTTP 409). Start it at {keys}. {again}"
+          if code == 409:
+              return "Another writer already stored this topic as working, that lesson was kept (HTTP 409)."
+          if code == 429:
+              return f"Too many requests or failed sign-ins (HTTP 429). {again} If this stays, create a new API key: {keys}"
+          if code >= 500:
+              return f"cachly had a problem (HTTP {code}). {again} Status: https://cachly.dev/status"
+          if code:
+              return f"cachly refused the request (HTTP {code}). {said or 'Your Brains and keys: ' + keys}"
+          if isinstance(e, TimeoutError) or isinstance(reason, TimeoutError):
+              return f"cachly did not answer in time. {again} Status: https://cachly.dev/status"
+          if isinstance(e, ValueError):
+              return "Something on the way answered instead of cachly, for example a proxy. Check that the runner may open https://api.cachly.dev."
+          return f"Could not reach cachly. {again} If this stays, the runner may not open https://api.cachly.dev."
 
       def post(path, payload):
           req = urllib.request.Request(
@@ -147,12 +245,13 @@ variables:
           name = re.sub(r"[^a-zA-Z0-9._-]+", "-", parts[-1]).strip("-")[:48]
           return {"id": "p_" + hashlib.sha256(canonical.encode()).hexdigest()[:16], "name": name or "project"}
 
+      told = ""  # what cachly already refused in this job
       # A red pipeline becomes a Brain lesson (parity with the GitHub Action's
       # confirm mode) so the next MR scan can warn "your Brain would have caught
       # this". Best-effort — never fails the pipeline.
       if status == "failure":
           run_url = os.environ.get("CI_PIPELINE_URL", "")
-          fail_topic = topics[0]
+          fail_topic = topics[0].lower()  # as ci-outcome looks it up, or a green run never finds this lesson
           lesson = {
               "topic": fail_topic,
               "outcome": "failure",
@@ -180,8 +279,11 @@ variables:
                   print(f"cachly: 1 lesson{label} waiting for approval")
               else:
                   print(f"cachly: saved 1 lesson{label}" + (f" · project {here['name']}" if here else ""))
-          except (urllib.error.URLError, urllib.error.HTTPError) as e:
-              print(f"⚠️  Brain learn API unreachable — failure lesson skipped (non-blocking): {e}")
+          except (OSError, ValueError) as e:
+              told = refusal(e)
+              print(f"⚠️  CI failure not recorded: {told} This does not fail your pipeline.")
+              if getattr(e, "code", 0) not in (402, 409):  # the other call would hear the same
+                  raise SystemExit(0)
 
       payload = {
           "job_status": status,
@@ -191,9 +293,11 @@ variables:
       }
       try:
           with post("ci-outcome", payload) as r:
-              d = json.load(r)
-      except (urllib.error.URLError, urllib.error.HTTPError) as e:
-          print(f"⚠️  Brain CI outcome API unreachable — skipping (non-blocking): {e}")
+              d = dict(json.load(r))
+      except (OSError, ValueError, TypeError) as e:
+          why = refusal(e)
+          if why != told:  # say it once
+              print(f"⚠️  CI outcome not reported: {why} This does not fail your pipeline.")
           raise SystemExit(0)
 
       updated = d.get("updated", 0)
@@ -202,6 +306,20 @@ variables:
       else:
           print("✅ Brain confirmed — no confidence changes needed.")
       PY
+
+.cachly_confirm_success:
+  extends: .cachly_confirm
+  stage: .post
+  when: on_success
+  variables:
+    CACHLY_CI_JOB_STATUS: "success"
+
+.cachly_confirm_failure:
+  extends: .cachly_confirm
+  stage: .post
+  when: on_failure
+  variables:
+    CACHLY_CI_JOB_STATUS: "failed"
 
 # ── mode: hygiene ────────────────────────────────────────────────────────────
 # Periodic Brain sweep — dedup, decay stale lessons, flag conflicts. Run on a
@@ -212,7 +330,7 @@ variables:
     - |
       echo "🧹 Cachly Brain — running hygiene sweep..."
       if [ -z "${CACHLY_API_KEY:-}" ] || [ -z "${CACHLY_INSTANCE_ID:-}" ]; then
-        echo "⚠️  Brain hygiene did not run: CACHLY_API_KEY / CACHLY_INSTANCE_ID not configured."
+        echo "⚠️  Brain hygiene did not run: CACHLY_API_KEY / CACHLY_INSTANCE_ID not configured. Create both at https://cachly.dev/setup-ai and save them under Settings > CI/CD > Variables."
         exit 0
       fi
       # Only the closing line of the CLI proves the sweep: a server version without
@@ -222,6 +340,7 @@ variables:
       echo "$RESULT"
       case "$CODE:$RESULT" in
         0:*"Brain hygiene complete"*) ;;
+        *"(401)"*|*"(403)"*|*"API error 404"*) echo "⚠️  Brain hygiene did not run: cachly refused the API key or the Brain. Check the CI/CD variables CACHLY_API_KEY and CACHLY_INSTANCE_ID against https://cachly.dev/instances. This does not fail your pipeline." ;;
         *) echo "⚠️  Brain hygiene did not run. The reason is in the log above. This does not fail your pipeline." ;;
       esac
 
@@ -237,9 +356,12 @@ variables:
 #   rules:
 #     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
 #
-# confirm-outcome:
-#   extends: .cachly_confirm
-#   when: always          # run even if earlier jobs failed, so failures are reported
+# confirm-success:        # GitLab starts one of these two at the end of the pipeline
+#   extends: .cachly_confirm_success
+#   variables:
+#     CACHLY_CI_TOPICS: "auth:jwt,deploy:k8s"
+# confirm-failure:
+#   extends: .cachly_confirm_failure
 #   variables:
 #     CACHLY_CI_TOPICS: "auth:jwt,deploy:k8s"
 #
